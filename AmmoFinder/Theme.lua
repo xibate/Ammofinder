@@ -235,6 +235,7 @@ function ns:Slider(parent, label, minValue, maxValue, step, format, get, set, wi
         value:SetText(format(v))
         if not refreshing and v ~= get() then
             set(v)
+            if ns.RefreshOptions then ns:RefreshOptions() end
         end
     end)
     slider:SetScript("OnMouseWheel", function(self, delta)

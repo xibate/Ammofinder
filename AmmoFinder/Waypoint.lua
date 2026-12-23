@@ -248,8 +248,8 @@ local function UpdateMinimap(dist, north, east)
     end
     local px, py = ex * scale, ny * scale
     local len = sqrt(px * px + py * py)
-    local edge = radius - 7
-    local onEdge = len > edge
+    local edge = math.max(0, radius - 7)
+    local onEdge = len > edge and len > 0
     if onEdge then px, py = px / len * edge, py / len * edge end
     layer.pin:ClearAllPoints()
     layer.pin:SetPoint("CENTER", Minimap, "CENTER", px, py)
@@ -305,6 +305,7 @@ local function UpdateWorldMap()
     -- Zooming the map scales the canvas; divide by that so the pin and dots keep their size
     local scroll = WorldMapFrame.ScrollContainer
     local s = (scroll and scroll.GetCanvasScale and scroll:GetCanvasScale()) or 1
+    if not s or s <= 0 then s = 1 end
     layer.pin:SetSize(22 / s, 22 / s)
     layer.pin:ClearAllPoints()
     layer.pin:SetPoint("CENTER", layer, "TOPLEFT", tx * w, -ty * h)

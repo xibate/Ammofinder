@@ -81,7 +81,10 @@ end
 local function AmmoCount()
     if GetInventoryItemTexture and not GetInventoryItemTexture("player", AMMO_SLOT) then return 0 end
     local ok, count = pcall(GetInventoryItemCount, "player", AMMO_SLOT)
-    if ok and type(count) == "number" and count > 0 then return count end
+    if ok then
+        count = safe(count)
+        if type(count) == "number" and count > 0 then return count end
+    end
     return nil
 end
 
@@ -275,7 +278,10 @@ banner.button:SetScript("OnEnter", function(self)
 end)
 banner.button:SetScript("OnLeave", function()
     if GameTooltip then GameTooltip:Hide() end
-    if banner.paused then banner.paused = false; banner.anim:Play() end
+    if banner.paused then
+        banner.paused = false
+        if not banner.unlocked then banner.anim:Play() end
+    end
 end)
 
 ---------------------------------------------------------------------------
@@ -332,7 +338,7 @@ function ns.ShowSecure(v, label, preview, height)
         return false
     end
     -- /cleartarget first, so that when the vendor is out of range the marker doesn't land on your old target
-    local macro = mark and not preview and ("/cleartarget\n/target %s\n/tm [exists] %d"):format(v.name, icon) or nil
+    local macro = mark and not preview and ("/cleartarget\n/targetexact %s\n/tm [exists] %d"):format(v.name, icon) or nil
     secure:SetAttribute("type", macro and "macro" or nil)
     secure:SetAttribute("macrotext", macro)
     if not hasCoords then label = "Mark vendor" end
@@ -388,11 +394,19 @@ secure:HookScript("OnEnter", function(self)
         end
         GameTooltip:Show()
     end
-    if banner.anim.Pause then banner.anim:Pause(); secure.anim:Pause(); banner.paused = true end
+    if banner.anim.Pause then
+        banner.anim:Pause()
+        if secure:IsShown() then secure.anim:Pause() end
+        banner.paused = true
+    end
 end)
 secure:HookScript("OnLeave", function()
     if GameTooltip then GameTooltip:Hide() end
-    if banner.paused then banner.paused = false; banner.anim:Play(); secure.anim:Play() end
+    if banner.paused then
+        banner.paused = false
+        if not banner.unlocked then banner.anim:Play() end
+        if secure:IsShown() then secure.anim:Play() end
+    end
 end)
 
 -- The game's red X in the top right corner, to close the banner without waiting for it to fade. The banner itself
@@ -411,11 +425,19 @@ banner.close:SetScript("OnEnter", function(self)
         GameTooltip:SetText("Close")
         GameTooltip:Show()
     end
-    if banner.anim.Pause then banner.anim:Pause(); secure.anim:Pause(); banner.paused = true end
+    if banner.anim.Pause then
+        banner.anim:Pause()
+        if secure:IsShown() then secure.anim:Pause() end
+        banner.paused = true
+    end
 end)
 banner.close:SetScript("OnLeave", function()
     if GameTooltip then GameTooltip:Hide() end
-    if banner.paused then banner.paused = false; banner.anim:Play(); secure.anim:Play() end
+    if banner.paused then
+        banner.paused = false
+        if not banner.unlocked then banner.anim:Play() end
+        if secure:IsShown() then secure.anim:Play() end
+    end
 end)
 
 -- Snooze: no announcements for a while. Kept in time() (real clock seconds), so it lasts over a /reload or relog
@@ -460,11 +482,19 @@ banner.snooze:SetScript("OnEnter", function(self)
         GameTooltip:AddLine("No banner or chat message until then. /ammo wake turns it back on.", 1, 1, 1, true)
         GameTooltip:Show()
     end
-    if banner.anim.Pause then banner.anim:Pause(); secure.anim:Pause(); banner.paused = true end
+    if banner.anim.Pause then
+        banner.anim:Pause()
+        if secure:IsShown() then secure.anim:Pause() end
+        banner.paused = true
+    end
 end)
 banner.snooze:SetScript("OnLeave", function()
     if GameTooltip then GameTooltip:Hide() end
-    if banner.paused then banner.paused = false; banner.anim:Play(); secure.anim:Play() end
+    if banner.paused then
+        banner.paused = false
+        if not banner.unlocked then banner.anim:Play() end
+        if secure:IsShown() then secure.anim:Play() end
+    end
 end)
 
 function ns.ApplyBannerPosition()
@@ -551,10 +581,10 @@ local function ShowBanner(v, count, wanted, sells, preview)
     banner.preview = preview
     banner.vendor = v
     banner.title:SetText(empty and "Out of Ammo!" or (low and "Low on Ammo!" or "Ammo Vendor Found"))
-    if low then banner.title:SetTextColor(1, 0.3, 0.25) else banner.title:SetTextColor(1, 0.82, 0) end
+    if empty or low then banner.title:SetTextColor(1, 0.3, 0.25) else banner.title:SetTextColor(1, 0.82, 0) end
 
     banner.icon:SetTexture(ICONS[ammoType or "arrow"] or ICONS.unknown)
-    if low then banner.icon:SetVertexColor(1, 0.6, 0.6) else banner.icon:SetVertexColor(1, 1, 1) end
+    if empty or low then banner.icon:SetVertexColor(1, 0.6, 0.6) else banner.icon:SetVertexColor(1, 1, 1) end
 
     local mark = db.markIcon or 0
     local line = (mark > 0 and ("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_%d:0|t "):format(mark) or "")
@@ -699,7 +729,7 @@ local function CurrentVendors(mapID, subzone, wanted, items)
         end
     end
     for _, v in ipairs(db.vendors) do
-        local here = v.mapID == mapID and (ns.CITY_MAPS[mapID] or v.subzone == subzone)
+        local here = v.mapID == mapID and (ns.CITY_MAPS[mapID] or (v.subzone and v.subzone:lower() == subzone:lower()))
         if here and Matches(v.ammo, wanted) and SellsWanted(v, items) and CanBuy(v) and not SeedHas(mapID, v.name) then
             found[#found + 1] = v
         end
@@ -717,9 +747,9 @@ local function Check(force)
     local wanted = EquippedAmmoType()
     if not wanted and not db.always and not force then return end
 
-    local mapID = C_Map.GetBestMapForUnit("player")
+    local mapID = safe(C_Map.GetBestMapForUnit("player"))
     if not mapID then return end
-    local subzone = GetSubZoneText() or ""
+    local subzone = safe(GetSubZoneText()) or ""
 
     -- With "only when low", stay quiet while you have enough. Checked before the timeout is used up, so the town is
     -- announced once you drop below. An unreadable count still announces
@@ -797,17 +827,21 @@ local function LearnVendor()
             end
         end
     end
-    local mapID = C_Map.GetBestMapForUnit("player")
+    local mapID = safe(C_Map.GetBestMapForUnit("player"))
     if not mapID then return end
     local pos = C_Map.GetPlayerMapPosition(mapID, "player")
     local x, y
     if pos then
         x, y = pos:GetXY()
         x, y = safe(x), safe(y)
-        if x and y then x, y = x * 100, y * 100 end
+        if x and y and (x ~= 0 or y ~= 0) then
+            x, y = x * 100, y * 100
+        else
+            x, y = nil, nil
+        end
     end
     local ammo = (hasArrow and hasBullet) and "both" or (hasArrow and "arrow" or "bullet")
-    local subzone = GetSubZoneText() or ""
+    local subzone = safe(GetSubZoneText()) or ""
     -- Only Alliance or Horde count; anything else (nil, "Neutral") sells to both
     local faction = safe(UnitFactionGroup("npc"))
     if faction ~= "Alliance" and faction ~= "Horde" then faction = nil end
@@ -817,7 +851,7 @@ local function LearnVendor()
     if SeedHas(mapID, name) then
         local key = mapID .. ":" .. name
         if x and y then db.seedPos[key] = { x, y } end
-        if #items > 0 then
+        if complete and #items > 0 then
             db.seedStock[key] = items
         elseif complete and count > 0 then
             if db.seedStock[key] ~= false then
@@ -831,11 +865,15 @@ local function LearnVendor()
 
     for _, v in ipairs(db.vendors) do
         if v.name == name and v.mapID == mapID then
-            v.ammo, v.subzone, v.items, v.faction = ammo, subzone, items, faction
+            if complete then
+                v.ammo, v.items = ammo, items
+            end
+            v.subzone, v.faction = subzone, faction
             if x and y then v.x, v.y = x, y end
             return
         end
     end
+    if not complete then return end
     table.insert(db.vendors, { name = name, mapID = mapID, subzone = subzone, x = x, y = y, ammo = ammo, items = items,
         faction = faction })
     print_("Learned ammo vendor " .. name .. (subzone ~= "" and (" in " .. subzone) or "") .. ".")
@@ -854,8 +892,10 @@ function frame:ADDON_LOADED(name)
     db = AmmoFinderDB
     ns.db = db
     for k, v in pairs(DEFAULTS) do
-        if db[k] == nil then
-            if type(v) == "table" then db[k] = {} else db[k] = v end
+        if type(v) == "table" then
+            if type(db[k]) ~= "table" then db[k] = {} end
+        elseif db[k] == nil then
+            db[k] = v
         end
     end
     if type(db.ammoItems) ~= "table" then
@@ -863,7 +903,7 @@ function frame:ADDON_LOADED(name)
         for _, a in ipairs(ns.AMMO) do db.ammoItems[a.id] = true end
     end
     ns.ApplyBannerPosition()
-    if ns.Nav then ns.Nav.Init() end
+    if ns.Nav then ns.Nav.ApplyArrowPosition() end
     if ns.AddSettingsPage then ns:AddSettingsPage() end
     self:UnregisterEvent("ADDON_LOADED")
     self:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -877,8 +917,22 @@ function frame:ADDON_LOADED(name)
 end
 
 -- Zone text / map data is not ready the instant the event fires.
-local function DelayedCheck() C_Timer.After(1.5, Check) end
-frame.PLAYER_ENTERING_WORLD = DelayedCheck
+local checkTimer
+local function DelayedCheck()
+    if checkTimer and checkTimer.Cancel then checkTimer:Cancel() end
+    checkTimer = C_Timer.NewTimer(1.5, function()
+        checkTimer = nil
+        Check()
+    end)
+end
+local navInited = false
+function frame:PLAYER_ENTERING_WORLD()
+    if not navInited and ns.Nav then
+        navInited = true
+        ns.Nav.Init()
+    end
+    DelayedCheck()
+end
 frame.ZONE_CHANGED_NEW_AREA = DelayedCheck
 frame.ZONE_CHANGED = DelayedCheck
 frame.ZONE_CHANGED_INDOORS = DelayedCheck
@@ -941,16 +995,22 @@ SlashCmdList.AMMOFINDER = function(msg)
     elseif cmd == "wake" then
         ns.Wake()
     elseif cmd == "clear" then
-        if ns.Nav and ns.Nav.Get() then ns.Nav.Clear(); print_("Waypoint cleared.") else print_("No waypoint to clear.") end
+        local cleared = false
+        if ns.Nav and ns.Nav.Get() then ns.Nav.Clear(); cleared = true end
+        if C_Map and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.ClearUserWaypoint then
+            C_Map.ClearUserWaypoint()
+            cleared = true
+        end
+        print_(cleared and "Waypoint cleared." or "No waypoint to clear.")
     elseif cmd == "arrow" then
         ns.Nav.ResetArrowPosition()
         print_("Arrow position reset.")
     elseif cmd == "where" then
-        local mapID = C_Map.GetBestMapForUnit("player")
+        local mapID = safe(C_Map.GetBestMapForUnit("player"))
         local x, y
         if mapID then x, y = PlayerPosition(mapID) end
         print_(("You are at %s on map %s (%s)."):format(x and ("%.1f, %.1f"):format(x * 100, y * 100) or "an unknown position",
-            tostring(mapID), GetSubZoneText() or ""))
+            tostring(mapID), safe(GetSubZoneText()) or ""))
     elseif cmd == "move" then
         if banner.unlocked then ns.LockBanner() else ns.UnlockBanner() end
     elseif cmd == "reset" then
@@ -972,7 +1032,7 @@ SlashCmdList.AMMOFINDER = function(msg)
         local n = 0
         for _, v in ipairs(db.vendors) do
             n = n + 1
-            print_(("%s - map %d, %s %s"):format(v.name, v.mapID, v.subzone or "?", v.x and ("(%.1f, %.1f)"):format(v.x, v.y) or ""))
+            print_(("%s - map %d, %s %s"):format(v.name, v.mapID, v.subzone or "?", (v.x and v.y) and ("(%.1f, %.1f)"):format(v.x, v.y) or ""))
         end
         if n == 0 then print_("No learned vendors yet. Open an ammo vendor's window to learn one.") end
     else
