@@ -216,7 +216,13 @@ local function BuildContent(parent)
     y = y - 30
     Place(ns:Button(content, "Reset arrow", 136, 24, function() ns.Nav.ResetArrowPosition() end), x, y)
     Place(ns:Button(content, "Clear the way", 136, 24, function()
-        if ns.Nav.Get() then ns.Nav.Clear(); ns.Print("Waypoint cleared.") end
+        local cleared = false
+        if ns.Nav.Get() then ns.Nav.Clear(); cleared = true end
+        if C_Map and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.ClearUserWaypoint then
+            C_Map.ClearUserWaypoint()
+            cleared = true
+        end
+        if cleared then ns.Print("Waypoint cleared.") end
     end), x + 144, y)
 
     local commands = Place(ns:Text(content, 11, theme.section), 0, -(CONTENT_H - 16))
